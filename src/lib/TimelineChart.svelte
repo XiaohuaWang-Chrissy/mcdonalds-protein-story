@@ -36,39 +36,41 @@
 
 	const headT = new Tween(untrack(() => head), opts);
 	const xr = new Tween(untrack(() => ({ a: view.from, b: view.to })), opts);
+	// 0 = McDonald's alone in dollars, 1 = McDonald's vs. S&P 500 in percent
+	const pctT = new Tween(untrack(() => (view.mode === 'pct' ? 1 : 0)), opts);
 	$effect(() => {
 		headT.target = head;
 		xr.target = { a: view.from, b: view.to };
+		pctT.target = view.mode === 'pct' ? 1 : 0;
 	});
 
 	const a = $derived(xr.current.a);
 	const b = $derived(xr.current.b);
+	const t = $derived(pctT.current);
 	const h = $derived(Math.round(headT.current));
 
-	const series = $derived(
-		view.mode === 'usd'
-			? [{ vals: mcd, pastC: '#DA291C', futureC: '#f0c2bd' }]
-			: [
-					{ vals: spxYtd, pastC: '#2b6cb0', futureC: '#cfdcea' },
-					{ vals: mcdYtd, pastC: '#DA291C', futureC: '#f0c2bd' }
-				]
-	);
-	const toVal = (price: number) => (view.mode === 'usd' ? price : (price / mcd[0] - 1) * 100);
+	// Everything is plotted in "% since Dec. 31" units. A dollar price is the same line on a
+	// relabeled axis, so switching between $ and % never moves the McDonald's line abruptly.
+	const p0 = mcd[0];
+	const toVal = (price: number) => (price / p0 - 1) * 100;
+	const toPrice = (v: number) => p0 * (1 + v / 100);
+	const MCD_S = { vals: mcdYtd, pastC: '#DA291C', futureC: '#f0c2bd' };
+	const SPX_S = { vals: spxYtd, pastC: '#2b6cb0', futureC: '#cfdcea' };
 
-	// y-range follows whatever is visible, so zooming in also stretches the price axis
+	// y-range follows whatever is visible; the S&P 500 counts in proportion to how faded-in it is
 	const yr = $derived.by(() => {
-		let lo = Infinity, hi = -Infinity;
 		const i0 = Math.max(0, Math.floor(a)), i1 = Math.min(dates.length - 1, Math.ceil(b));
-		for (const s of series)
-			for (let i = i0; i <= i1; i++) {
-				lo = Math.min(lo, s.vals[i]);
-				hi = Math.max(hi, s.vals[i]);
-			}
+		let mLo = Infinity, mHi = -Infinity, sLo = Infinity, sHi = -Infinity;
+		for (let i = i0; i <= i1; i++) {
+			mLo = Math.min(mLo, mcdYtd[i]); mHi = Math.max(mHi, mcdYtd[i]);
+			sLo = Math.min(sLo, spxYtd[i]); sHi = Math.max(sHi, spxYtd[i]);
+		}
 		for (const e of events)
 			if (e.price != null && e.i0 >= a && e.i0 <= b) {
-				lo = Math.min(lo, toVal(e.price));
-				hi = Math.max(hi, toVal(e.price));
+				mLo = Math.min(mLo, toVal(e.price)); mHi = Math.max(mHi, toVal(e.price));
 			}
+		const lo = mLo + (Math.min(mLo, sLo) - mLo) * t;
+		const hi = mHi + (Math.max(mHi, sHi) - mHi) * t;
 		const pad = (hi - lo) * 0.1 || 1;
 		return { lo: lo - pad, hi: hi + pad };
 	});
@@ -93,18 +95,30 @@
 	const lines = $derived.by(() => {
 		const lo = Math.max(0, a - 1), hi = Math.min(dates.length - 1, b + 1);
 		const hd = Math.max(lo, Math.min(hi, headT.current));
-		return series.map((s) => ({ ...s, past: pts(s.vals, lo, hd), future: pts(s.vals, hd, hi) }));
+		return [
+			{ ...SPX_S, op: t, past: t > 0.01 ? pts(SPX_S.vals, lo, hd) : '', future: t > 0.01 ? pts(SPX_S.vals, hd, hi) : '' },
+			{ ...MCD_S, op: 1, past: pts(MCD_S.vals, lo, hd), future: pts(MCD_S.vals, hd, hi) }
+		];
 	});
 
+	const niceStep = (span: number) =>
+		[0.5, 1, 2, 2.5, 5, 10, 20, 25, 50, 100].find((s) => span / s <= (narrow ? 4 : 3.5)) ?? 100;
 	const yTicks = $derived.by(() => {
-		const span = yr.hi - yr.lo;
-		const step = [0.5, 1, 2, 2.5, 5, 10, 20, 25, 50, 100].find((s) => span / s <= (narrow ? 4 : 3.5)) ?? 100;
-		const out: number[] = [];
-		for (let v = Math.ceil(yr.lo / step) * step; v <= yr.hi; v += step) out.push(+v.toFixed(2));
+		const out: { y: number; label: string; op: number; zero: boolean }[] = [];
+		if (t < 0.99) {
+			const lo = toPrice(yr.lo), hi = toPrice(yr.hi), step = niceStep(hi - lo);
+			for (let v = Math.ceil(lo / step) * step; v <= hi; v += step)
+				out.push({ y: yOf(toVal(v)), label: '$' + (v % 1 ? v.toFixed(1) : v.toFixed(0)), op: 1 - t, zero: false });
+		}
+		if (t > 0.01) {
+			const step = niceStep(yr.hi - yr.lo);
+			for (let v = Math.ceil(yr.lo / step) * step; v <= yr.hi; v += step) {
+				const r = +v.toFixed(2);
+				out.push({ y: yOf(r), label: (r > 0 ? '+' : '') + r + '%', op: t, zero: r === 0 });
+			}
+		}
 		return out;
 	});
-	const fmtY = (v: number) =>
-		view.mode === 'usd' ? '$' + (v % 1 ? v.toFixed(1) : v.toFixed(0)) : (v > 0 ? '+' : '') + v + '%';
 
 	const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 	const xTicks = $derived.by(() => {
@@ -125,7 +139,7 @@
 	});
 
 	const headX = $derived(xOf(headT.current));
-	const headY = $derived(yOf(valAt(series[series.length - 1].vals, headT.current)));
+	const headY = $derived(yOf(valAt(mcdYtd, headT.current)));
 	const pct = (x: number) => (x / W) * 100;
 </script>
 
@@ -145,12 +159,14 @@
 				<clipPath id="plot-clip"><rect x={L} y={T - 8} width={PW} height={PH + 16} /></clipPath>
 			</defs>
 
-			{#each yTicks as v (v)}
-				<line x1={L} x2={L + PW} y1={yOf(v)} y2={yOf(v)} stroke={view.mode === 'pct' && v === 0 ? '#27251F' : '#e7dcc4'} stroke-width="1" />
-				<text class="tick" x={L - 10} y={yOf(v) + 5} text-anchor="end">{fmtY(v)}</text>
+			{#each yTicks as tk (tk.label)}
+				<g opacity={tk.op}>
+					<line x1={L} x2={L + PW} y1={tk.y} y2={tk.y} stroke={tk.zero ? '#27251F' : '#e7dcc4'} stroke-width="1" />
+					<text class="tick" x={L - 10} y={tk.y + 5} text-anchor="end">{tk.label}</text>
+				</g>
 			{/each}
-			{#each xTicks as t (t.label)}
-				<text class="tick" x={t.x} y={T + PH + 24} text-anchor="middle">{t.label}</text>
+			{#each xTicks as xt (xt.label)}
+				<text class="tick" x={xt.x} y={T + PH + 24} text-anchor="middle">{xt.label}</text>
 			{/each}
 
 			<g clip-path="url(#plot-clip)">
@@ -167,8 +183,8 @@
 				{/each}
 
 				{#each lines as s, k (k)}
-					<path d={s.future} fill="none" stroke={s.futureC} stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" />
-					<path d={s.past} fill="none" stroke={s.pastC} stroke-width="3" stroke-linejoin="round" stroke-linecap="round" />
+					<path d={s.future} opacity={s.op} fill="none" stroke={s.futureC} stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" />
+					<path d={s.past} opacity={s.op} fill="none" stroke={s.pastC} stroke-width="3" stroke-linejoin="round" stroke-linecap="round" />
 				{/each}
 
 				{#each events as e (e.label)}
