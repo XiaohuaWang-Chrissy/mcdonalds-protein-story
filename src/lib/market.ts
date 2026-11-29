@@ -11,8 +11,6 @@ const pct = (arr: number[]) => arr.map((v) => (v / arr[0] - 1) * 100);
 export const mcdYtd = pct(mcd);
 export const spxYtd = pct(spx);
 
-export const weeklyDates: string[] = raw.mcdWeekly.map((r) => r[0] as string);
-export const mcdWeekly: number[] = raw.mcdWeekly.map((r) => r[1] as number);
 
 /** index of first trading day on/after the given ISO date */
 export function idx(date: string, ds: string[] = dates): number {

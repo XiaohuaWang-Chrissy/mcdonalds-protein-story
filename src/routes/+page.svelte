@@ -8,17 +8,16 @@
 	// Events on the timeline. `para` = the paragraph that first mentions it.
 	const EVENTS = [
 		{ para: 2, i0: idx('2026-09-23'), label: 'Sept. 23: NEXT plan detailed at investor day' },
-		{ para: 5, i0: idx('2026-10-01'), i1: idx('2026-10-31'), label: 'October: Dublin pilot announced' },
-		{ para: 15, i0: idx('2026-04-01'), i1: idx('2026-04-30'), label: 'April: protein labels on 17 items' },
-		{ para: 18, i0: idx('2026-04-20'), i1: idx('2026-04-30'), label: 'Late April: 10 items under $3, deals dropped' },
-		{ para: 21, i0: idx('2026-07-01'), i1: idx('2026-09-30'), label: 'Q3: revenue +1%, net income +9%' },
-		{ para: 22, i0: idx('2026-10-07'), color: '#2b6cb0', label: 'Oct. 7: 2026 low' },
-		{ para: 22, i0: idx('2026-11-16'), i1: last, label: 'Week ended Nov. 20' },
-		{ para: 23, i0: idx('2026-10-02'), price: 233.59, color: '#2e9e44', label: 'Oct. 2: Yi buys at $233.59' },
-		{ para: 24, i0: idx('2026-11-06'), price: 278.79, color: '#DA291C', label: 'Nov. 6: Yi sells at $278.79' }
+		{ para: 3, i0: idx('2026-07-01'), i1: idx('2026-09-30'), label: 'Q3: U.S. sales at existing restaurants −0.2%' },
+		{ para: 6, i0: idx('2026-10-01'), i1: idx('2026-10-31'), label: 'October: Dublin pilot announced' },
+		{ para: 13, i0: idx('2026-04-01'), i1: idx('2026-04-30'), label: 'April: protein labels on 17 items' },
+		{ para: 19, i0: idx('2026-04-20'), i1: idx('2026-04-30'), label: 'Late April: 10 items under $3, deals dropped' },
+		{ para: 23, i0: idx('2026-07-01'), i1: idx('2026-09-30'), label: 'Q3: revenue +1%, net income +9%' },
+		{ para: 24, i0: idx('2026-10-07'), color: '#2b6cb0', label: 'Oct. 7: 2026 low' },
+		{ para: 24, i0: idx('2026-11-16'), i1: idx('2026-11-20'), label: 'Week ended Nov. 20' }
 	];
 	// spans that a later, overlapping span replaces
-	const HIDE_AFTER: Record<number, number> = { 15: 18, 21: 22 };
+	const HIDE_AFTER: Record<number, number> = { 3: 4, 13: 19, 23: 24 };
 
 	// For each paragraph: where the playhead sits and which slice of the year the chart zooms to.
 	const FULL: View = { from: 0, to: last, mode: 'pct' };
@@ -27,30 +26,30 @@
 	const OCT: View = { from: idx('2026-09-14'), to: last, mode: 'usd' };
 	const APR: View = { from: idx('2026-03-02'), to: idx('2026-06-01'), mode: 'usd' };
 	const LATE_APR: View = { from: idx('2026-04-01'), to: idx('2026-05-29'), mode: 'usd' };
-	const YI: View = { from: idx('2026-09-21'), to: last, mode: 'usd' };
+	const END = dates[last];
 
 	const STEPS: [string, View][] = [
-		['2026-11-20', FULL], // 0 headline
-		['2026-11-20', FULL], // 1 lede
-		['2026-09-23', NEXT], ['2026-09-23', NEXT], ['2026-09-23', NEXT], // 2–4 NEXT plan, chicken
-		['2026-10-01', OCT], ['2026-10-01', OCT], ['2026-10-01', OCT], ['2026-10-01', OCT], // 5–8 Dublin pilot, costs
-		['2026-10-01', OCT], ['2026-10-01', OCT], ['2026-10-01', OCT], ['2026-10-01', OCT], // 9–12
-		['2026-10-01', OCT], ['2026-10-01', OCT], // 13–14 Yi intro
-		['2026-04-01', APR], ['2026-04-01', APR], ['2026-04-01', APR], // 15–17 protein labels
-		['2026-04-27', LATE_APR], ['2026-04-27', LATE_APR], ['2026-04-27', LATE_APR], // 18–20 value menu
-		['2026-09-30', FULL_USD], // 21 analysts, Q3
-		['2026-11-20', FULL], // 22 vs S&P 500
-		['2026-10-02', YI], // 23 Yi buys
-		['2026-11-06', YI], // 24 Yi sells
-		['2026-11-20', YI] // 25
+		[END, FULL], // 0 headline
+		[END, FULL], // 1 lede
+		['2026-09-23', NEXT], // 2 NEXT plan
+		['2026-09-30', FULL_USD], // 3 low-income customers, Q3 sales
+		['2026-09-23', NEXT], ['2026-09-23', NEXT], // 4–5 chicken
+		['2026-10-01', OCT], ['2026-10-01', OCT], ['2026-10-01', OCT], ['2026-10-01', OCT], // 6–9 Dublin pilot, costs
+		['2026-10-01', OCT], ['2026-10-01', OCT], ['2026-10-01', OCT], // 10–12
+		['2026-04-01', APR], ['2026-04-01', APR], ['2026-04-01', APR], ['2026-04-01', APR], // 13–16 GLP-1, labels, Yi
+		['2026-04-01', APR], ['2026-04-01', APR], // 17–18
+		['2026-04-27', LATE_APR], ['2026-04-27', LATE_APR], ['2026-04-27', LATE_APR], // 19–21 value menu
+		['2026-09-30', FULL_USD], ['2026-09-30', FULL_USD], // 22–23 analysts, Q3
+		[END, FULL], // 24 vs S&P 500
+		[END, FULL] // 25
 	];
 
 	// Charts embedded in the article, shown after the given paragraph.
 	const FIGURES: Record<number, { src: string; w: number; h: number; alt: string }> = {
-		3: { src: 'figures/chicken-vs-beef.png', w: 588, h: 356, alt: 'Chicken vs. beef: size of each fast-food category, with McDonald’s share' },
-		9: { src: 'figures/next-costs.png', w: 1600, h: 1120, alt: 'What McDonald’s Next costs per restaurant' },
+		4: { src: 'figures/chicken-vs-beef.png', w: 588, h: 356, alt: 'Chicken vs. beef: size of each fast-food category, with McDonald’s share' },
+		10: { src: 'figures/next-costs.png', w: 1600, h: 1120, alt: 'What McDonald’s Next costs per restaurant' },
 		21: { src: 'figures/revenue-profit.png', w: 999, h: 542, alt: 'McDonald’s revenue and profit, 2025 to 2027 estimates' },
-		23: { src: 'figures/intel-vs-mcdonalds.png', w: 827, h: 532, alt: 'Intel vs. McDonald’s: percent change in share price since Dec. 31, 2025' }
+		23: { src: 'figures/mcdonalds-vs-sp500.png', w: 1600, h: 920, alt: 'McDonald’s vs. the S&P 500: percent change in share price since Dec. 31, 2025' }
 	};
 
 	let active = $state(0);
